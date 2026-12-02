@@ -8,7 +8,27 @@ pub fn part_1(allocator: std.mem.Allocator, input: []const u8) !void {
 fn calc_part_1(allocator: std.mem.Allocator, input: []const u8) !usize {
     const instructions = try parse_input(allocator, input);
     defer allocator.free(instructions);
+    return calc_distance(instructions);
+}
 
+pub fn part_2(allocator: std.mem.Allocator, input: []const u8) !void {
+    const res = try calc_part_2(allocator, input);
+    std.log.info("Day 2, part 2 result: {d}", .{res});
+}
+
+fn calc_part_2(allocator: std.mem.Allocator, input: []const u8) !usize {
+    const instructions = try parse_input(allocator, input);
+    defer allocator.free(instructions);
+    std.mem.sortUnstable(i8, instructions, {}, instruction_less_than);
+    return calc_distance(instructions);
+}
+
+fn instruction_less_than(_: void, a: i8, b: i8) bool {
+    const INSTRUCTION_ORDER = comptime [_]i8{ 0, 5, 4, 3, 2, 1 };
+    return INSTRUCTION_ORDER[@intCast(a)] < INSTRUCTION_ORDER[@intCast(b)];
+}
+
+fn calc_distance(instructions: []const i8) usize {
     var pos: i8 = 0;
     var steps: usize = 0;
 
@@ -47,10 +67,18 @@ fn parse_input(allocator: std.mem.Allocator, input: []const u8) ![]i8 {
     return output;
 }
 
-test "part_1" {
+test "part 1" {
     const allocator = std.testing.allocator;
     try std.testing.expectEqual(16, calc_part_1(allocator, "obbvb"));
     try std.testing.expectEqual(11, calc_part_1(allocator, "roygbv"));
     try std.testing.expectEqual(30, calc_part_1(allocator, "vbgyor"));
     try std.testing.expectEqual(35, calc_part_1(allocator, "vvvvvv"));
+}
+
+test "part 2" {
+    const allocator = std.testing.allocator;
+    try std.testing.expectEqual(32, calc_part_2(allocator, "rybryb"));
+    try std.testing.expectEqual(33, calc_part_2(allocator, "vrvbvg"));
+    try std.testing.expectEqual(55, calc_part_2(allocator, "groovyyoyo"));
+    try std.testing.expectEqual(103, calc_part_2(allocator, "roygbvroygbvroygbv"));
 }
