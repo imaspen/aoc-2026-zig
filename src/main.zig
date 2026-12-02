@@ -1,0 +1,72 @@
+const std = @import("std");
+
+const day_01 = @import("day01/day01.zig");
+
+const DayPart = packed struct(u64) {
+    day: u32,
+    part: u32,
+};
+
+pub fn main(init: std.process.Init) !void {
+    const day_part = try get_day_part(init);
+
+    std.log.info("Running day {d}, part {d}", .{ day_part.day, day_part.part });
+
+    const input = try get_input(init);
+
+    switch (day_part) {
+        .{ .day = 1, .part = 1 } => {
+            try day_01.part_1(input);
+        },
+        .{ .day = 1, .part = 2 } => {
+            try day_01.part_2(input);
+        },
+        else => {
+            std.log.err("No solution for day {d}, part {d}\n", .{ day_part.day, day_part.part });
+            std.process.exit(1);
+        },
+    }
+}
+
+fn get_day_part(init: std.process.Init) std.process.Args.ToSliceError!DayPart {
+    const args = try init.minimal.args.toSlice(init.gpa);
+    defer init.gpa.free(args);
+
+    const day = std.fmt.parseInt(u32, args[1], 10) catch {
+        std.log.err("Failed to parse day from argument 1: {s}\n", .{args[1]});
+        std.process.exit(1);
+    };
+
+    const part = std.fmt.parseInt(u32, args[2], 10) catch {
+        std.log.err("Failed to parse part from argument 2: {s}\n", .{args[2]});
+        std.process.exit(1);
+    };
+
+    return DayPart{ .day = day, .part = part };
+}
+
+fn get_input(init: std.process.Init) ![]u8 {
+    var buffer: [8 * 1024]u8 = undefined;
+    var reader: std.Io.File.Reader = .init(.stdin(), init.io, &buffer);
+
+    const INPUT_SIZE = 1024 * 1024;
+    const input = try init.arena.allocator().alloc(u8, INPUT_SIZE);
+
+    const read = try reader.interface.readSliceShort(input);
+    if (read == 0) {
+        std.log.err("No input provided\n", .{});
+        std.process.exit(1);
+    } else if (read == INPUT_SIZE) {
+        std.log.err("Input too large\n", .{});
+        std.process.exit(1);
+    }
+    return input[0..read];
+}
+
+test "simple test" {
+    const gpa = std.testing.allocator;
+    var list: std.ArrayList(i32) = .empty;
+    defer list.deinit(gpa); // Try commenting this out and see if zig detects the memory leak!
+    try list.append(gpa, 42);
+    try std.testing.expectEqual(@as(i32, 42), list.pop());
+}
