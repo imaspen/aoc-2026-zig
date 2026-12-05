@@ -8,12 +8,26 @@ pub fn part_1(allocator: std.mem.Allocator, input: []const u8) !void {
 }
 
 fn calc_part_1(allocator: std.mem.Allocator, input: []const u8) !usize {
-    var lines_iter = parse_input(input);
+    var lines_iter = parse_input_part_1(input);
     var total: usize = 0;
     while (lines_iter.next()) |line| {
         total += try find_shortest_instruction(allocator, line);
     }
     return total;
+}
+
+pub fn part_2(allocator: std.mem.Allocator, input: []const u8) !void {
+    const res = try calc_part_2(allocator, input);
+    std.log.info("Day 4, part 2 result: {d}", .{res});
+}
+
+fn calc_part_2(allocator: std.mem.Allocator, input: []const u8) !usize {
+    const line_buffer = try allocator.alloc(u8, input.len);
+    defer allocator.free(line_buffer);
+
+    const line = parse_input_part_2(input, line_buffer);
+
+    return try find_shortest_instruction(allocator, line);
 }
 
 fn find_shortest_instruction(allocator: std.mem.Allocator, line: []const u8) !usize {
@@ -34,9 +48,21 @@ fn find_shortest_instruction(allocator: std.mem.Allocator, line: []const u8) !us
     } else line.len;
 }
 
-fn parse_input(input: []const u8) std.mem.SplitIterator(u8, .scalar) {
+fn parse_input_part_1(input: []const u8) std.mem.SplitIterator(u8, .scalar) {
     const trimmed = std.mem.trim(u8, input, " \t\n\r");
     return std.mem.splitScalar(u8, trimmed, '\n');
+}
+
+fn parse_input_part_2(input: []const u8, line_buffer: []u8) []const u8 {
+    var lines_iter = parse_input_part_1(input);
+
+    var len: usize = 0;
+    while (lines_iter.next()) |line| {
+        const new_len = len + line.len;
+        @memcpy(line_buffer[len..new_len], line);
+        len = new_len;
+    }
+    return line_buffer[0..len];
 }
 
 test "finds the shortest instruction for a single repeated char" {
@@ -71,4 +97,25 @@ test "part 1" {
         \\???
     ;
     try std.testing.expectEqual(16, try calc_part_1(allocator, input));
+}
+
+test "part 2" {
+    const allocator = std.testing.allocator;
+    const input: []const u8 =
+        \\rro??
+        \\?g
+        \\?g???
+        \\??r?????
+        \\??g?
+        \\??
+        \\yy?v?o
+        \\???v
+        \\b?g??
+        \\?y??v?or
+        \\????r?o
+        \\??
+        \\?????
+        \\?r??v?r
+    ;
+    try std.testing.expectEqual(16, try calc_part_2(allocator, input));
 }
