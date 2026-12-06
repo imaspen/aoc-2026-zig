@@ -215,4 +215,89 @@ pub const Connections = struct {
             }
         } else unreachable;
     }
+
+    pub fn make_grid(self: *Self, allocator: std.mem.Allocator) !Grid {
+        var grid = try Grid.init(allocator, self.edge_length);
+        errdefer grid.deinit(allocator);
+
+        var prev_row = try allocator.alloc(usize, self.edge_length);
+        defer allocator.free(prev_row);
+
+        var row = try allocator.alloc(usize, self.edge_length);
+        defer allocator.free(row);
+
+        var next_row = try allocator.alloc(usize, self.edge_length);
+        defer allocator.free(next_row);
+
+        @memcpy(row, self.edges[0]);
+
+        for (0..self.edge_length) |y| {
+            for (0..self.edge_length) |x| {
+                const light_id = row[x];
+                const light = self.lights[light_id];
+                grid.points[y * self.edge_length + x] = light_id;
+                if (y < self.edge_length - 1) {
+                    next_row[x] = for (light.connections) |conn| {
+                        if (x > 0 and conn == row[x - 1]) continue;
+                        if (x < self.edge_length - 1 and conn == row[x + 1]) continue;
+                        if (y > 0 and conn == prev_row[x]) continue;
+
+                        break conn;
+                    } else unreachable;
+                }
+            }
+            std.mem.swap([]usize, &prev_row, &row);
+            std.mem.swap([]usize, &row, &next_row);
+        }
+
+        return grid;
+    }
+};
+
+pub const Grid = struct {
+    points: []usize,
+    edge_length: usize,
+    rotation: u4,
+
+    const Self = @This();
+
+    pub fn init(allocator: std.mem.Allocator, edge_size: usize) !Self {
+        const points = try allocator.alloc(usize, edge_size * edge_size);
+        return .{
+            .points = points,
+            .edge_length = edge_size,
+            .rotation = 0,
+        };
+    }
+
+    pub fn deinit(self: *Self, allocator: std.mem.Allocator) void {
+        allocator.free(self.points);
+    }
+
+    pub fn get_point(self: *Self, x: usize, y: usize) usize {
+        const rotated_coord = switch (self.rotation & 0b11) {
+            0 => .{ x, y },
+            1 => .{ self.edge_length - 1 - y, x },
+            2 => .{ self.edge_length - 1 - x, self.edge_length - 1 - y },
+            3 => .{ y, self.edge_length - 1 - x },
+            else => unreachable,
+        };
+        const flipped_coord = switch (self.rotation >> 2 & 0b11) {
+            0 => rotated_coord,
+            1 => .{ self.edge_length - 1 - rotated_coord[0], rotated_coord[1] },
+            2 => .{ rotated_coord[0], self.edge_length - 1 - rotated_coord[1] },
+            3 => .{ self.edge_length - 1 - rotated_coord[0], self.edge_length - 1 - rotated_coord[1] },
+            else => unreachable,
+        };
+        return self.points[flipped_coord[0] + flipped_coord[1] * self.edge_length];
+    }
+
+    pub fn find_point(self: *Self, target: usize) ?[2]usize {
+        for (0..self.edge_length) |y| {
+            for (0..self.edge_length) |x| {
+                if (self.get_point(x, y) == target) return .{ x, y };
+            }
+        }
+        return null;
+    }
 };
