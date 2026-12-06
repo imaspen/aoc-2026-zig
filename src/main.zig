@@ -5,6 +5,7 @@ const day_02 = @import("day02/day02.zig");
 const day_03 = @import("day03/day03.zig");
 const day_04 = @import("day04/day04.zig");
 const day_05 = @import("day05/day05.zig");
+const day_06 = @import("day06/day06.zig");
 
 const DayPart = packed struct(u64) {
     day: u32,
@@ -48,6 +49,9 @@ pub fn main(init: std.process.Init) !void {
         },
         .{ .day = 5, .part = 2 } => {
             try day_05.part_2(init.gpa, input);
+        },
+        .{ .day = 6, .part = 1 } => {
+            try day_06.part_1(init.gpa, input);
         },
         else => {
             std.log.err("No solution for day {d}, part {d}\n", .{ day_part.day, day_part.part });
