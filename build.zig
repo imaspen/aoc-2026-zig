@@ -14,6 +14,12 @@ pub fn build(b: *std.Build) void {
         }),
     });
 
+    exe.root_module.addIncludePath(.{ .cwd_relative = "/opt/homebrew/include" });
+    exe.root_module.addLibraryPath(.{ .cwd_relative = "/opt/homebrew/lib" });
+
+    exe.root_module.linkSystemLibrary("z3", .{});
+    exe.root_module.linkSystemLibrary("c", .{});
+
     b.installArtifact(exe);
 
     const run_step = b.step("run", "Run the app");

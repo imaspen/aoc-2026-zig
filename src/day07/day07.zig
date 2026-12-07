@@ -17,6 +17,18 @@ fn calcPart1(allocator: std.mem.Allocator, input: []const u8) !Coord {
     return locations.getPtr(instructions.parseLabel("SHOVEL")).?.getCoord(&locations);
 }
 
+pub fn part2(allocator: std.mem.Allocator, input: []const u8) !void {
+    const res = try calcPart2(allocator, input);
+    std.log.info("Day 7, part 2 result: {d},{d}", .{ res[0], res[1] });
+}
+
+fn calcPart2(allocator: std.mem.Allocator, input: []const u8) ![2]i64 {
+    var locations: Locations = try Instruction.parseInput(allocator, input);
+    defer locations.deinit();
+
+    return try instructions.solve(allocator, &locations);
+}
+
 test "part 1" {
     const TEST_INPUT =
         \\A is at 10606,13707

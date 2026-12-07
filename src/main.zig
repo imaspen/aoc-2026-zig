@@ -60,6 +60,9 @@ pub fn main(init: std.process.Init) !void {
         .{ .day = 7, .part = 1 } => {
             try day_07.part1(init.gpa, input);
         },
+        .{ .day = 7, .part = 2 } => {
+            try day_07.part2(init.gpa, input);
+        },
         else => {
             std.log.err("No solution for day {d}, part {d}\n", .{ day_part.day, day_part.part });
             std.process.exit(1);
