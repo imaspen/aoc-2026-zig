@@ -87,6 +87,103 @@ pub fn resolveCells(self: *Self) void {
     }
 }
 
+pub fn resolveCellsAdvanced(self: *Self) void {
+    while (true) {
+        var changed = false;
+
+        for (0..self.edge_len) |y| {
+            for (0..self.edge_len) |x| {
+                const cell = self.getCell(x, y).?;
+                if (cell != .damaged) continue;
+                var conns = self.connections(x, y);
+                if (conns.connection()) |conn| {
+                    self.setCell(x, y, conn);
+                    changed = true;
+                } else {
+                    const friend = if (conns.up == true)
+                        followPath(self, x, y, .up)
+                    else if (conns.down == true)
+                        followPath(self, x, y, .down)
+                    else if (conns.left == true)
+                        followPath(self, x, y, .left)
+                    else if (conns.right == true)
+                        followPath(self, x, y, .right)
+                    else
+                        null;
+
+                    if (friend) |f| {
+                        const x2, const y2 = f;
+                        if (y == y2) {
+                            if (x + 1 == x2) conns.right = false;
+                            if (x == x2 + 1) conns.left = false;
+                        }
+                        if (x == x2) {
+                            if (y + 1 == y2) conns.down = false;
+                            if (y == y2 + 1) conns.up = false;
+                        }
+
+                        if (conns.connection()) |conn| {
+                            self.setCell(x, y, conn);
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!changed) break;
+    }
+}
+
+const Dir = enum {
+    up,
+    down,
+    left,
+    right,
+};
+
+fn followPath(self: *const Self, start_x: usize, start_y: usize, start_dir: Dir) [2]usize {
+    var dir = start_dir;
+    var x = start_x;
+    var y = start_y;
+
+    while (true) {
+        switch (dir) {
+            .up => y -= 1,
+            .down => y += 1,
+            .left => x -= 1,
+            .right => x += 1,
+        }
+        const cell = self.getCell(x, y).?;
+        dir = switch (cell) {
+            .obstruction => @panic("invalid entry into obstruction cell"),
+            .damaged => return .{ x, y },
+            .vertical, .horizontal => dir,
+            .leftDown => switch (dir) {
+                .up => .left,
+                .right => .down,
+                else => @panic("Invalid entry direction for leftDown cell"),
+            },
+            .rightDown => switch (dir) {
+                .up => .right,
+                .left => .down,
+                else => @panic("Invalid entry direction for rightDown cell"),
+            },
+            .leftUp => switch (dir) {
+                .down => .left,
+                .right => .up,
+                else => @panic("Invalid entry direction for leftUp cell"),
+            },
+            .rightUp => switch (dir) {
+                .down => .right,
+                .left => .up,
+                else => @panic("Invalid entry direction for rightUp cell"),
+            },
+            _ => unreachable,
+        };
+    }
+}
+
 pub fn printBoard(self: *const Self) usize {
     var total: usize = 0;
     for (0..self.edge_len) |y| {
