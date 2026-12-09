@@ -10,6 +10,17 @@ fn calcPart1(input: []const u8) ![16:0]u8 {
     return params.password();
 }
 
+pub fn part2(input: []const u8) !void {
+    const res = try calcPart2(input);
+    std.log.info("Day 8, part 2 result: {s}", .{res});
+}
+
+fn calcPart2(input: []const u8) ![16:0]u8 {
+    var params = try Params.fromInput(input);
+    params.start += 100_000_000_000_000;
+    return params.password();
+}
+
 const Params = struct {
     seed: []const u8,
     start: usize,
@@ -23,11 +34,9 @@ const Params = struct {
 
     /// char_n: the 1-INDEXED position of the character in the overall sequence
     fn stepOf(self: *const Self, char_n: usize) usize {
-        var step: usize = 0;
-        while (self.lengthOfStep(step) < char_n) : (step += 1) {
-            if (step > 100) @panic("step exceeded reasonable search window");
-        }
-        return step;
+        if (char_n <= self.seed.len) return 0;
+        const to_root: f32 = @floatFromInt(8 * (char_n - self.seed.len) + 1);
+        return @ceil((@sqrt(to_root) - 1.0) / 2.0);
     }
 
     fn charAt(self: *const Self, char_n: usize) u8 {
@@ -73,6 +82,16 @@ const Params = struct {
     }
 };
 
+test "stepOf" {
+    const TEST_INPUT =
+        \\Seed: abcde
+        \\Password start: 60
+        \\Password length: 8
+    ;
+    const params = try Params.fromInput(TEST_INPUT);
+    try std.testing.expectEqual(3, params.stepOf(9));
+}
+
 test "part 1" {
     const TEST_INPUT =
         \\Seed: abcde
@@ -82,4 +101,15 @@ test "part 1" {
     const res = try calcPart1(TEST_INPUT);
     const str = std.mem.trimEnd(u8, &res, "\x00");
     try std.testing.expectEqualStrings("dceacbed", str);
+}
+
+test "part 2" {
+    const TEST_INPUT =
+        \\Seed: abcde
+        \\Password start: 60
+        \\Password length: 8
+    ;
+    const res = try calcPart2(TEST_INPUT);
+    const str = std.mem.trimEnd(u8, &res, "\x00");
+    try std.testing.expectEqualStrings("edebcaac", str);
 }
