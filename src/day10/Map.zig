@@ -42,6 +42,162 @@ height: usize,
 robots: []const Coord,
 shelters: []const Coord,
 
+pub fn solveAllBroadcast(maps: []const Self, allocator: std.mem.Allocator, io: std.Io) !usize {
+    var total: usize = 1;
+    var mutex: std.Io.Mutex = .init;
+    var group: std.Io.Group = .init;
+
+    for (maps) |*map| {
+        group.async(io, solveBroadcast, .{ map, allocator, io, &mutex, &total });
+    }
+    try group.await(io);
+
+    try mutex.lock(io);
+    defer mutex.unlock(io);
+    return total;
+}
+
+fn solveBroadcast(self: *const Self, allocator: std.mem.Allocator, io: std.Io, mutex: *std.Io.Mutex, total: *usize) void {
+    const path_len = self.solveBroadcastSync(allocator) catch std.debug.panic("Failed to solve broadcast", .{});
+
+    mutex.lock(io) catch return;
+    defer mutex.unlock(io);
+    total.* *= path_len;
+}
+
+fn solveBroadcastSync(self: *const Self, allocator: std.mem.Allocator) !usize {
+    var start_coords = empty_coord_list;
+    @memcpy(start_coords[0..self.robots.len], self.robots);
+
+    var end_coords_buf = empty_coord_list;
+    const end_coords: []Coord = end_coords_buf[0..self.shelters.len];
+    @memcpy(end_coords, self.shelters);
+
+    var distances: std.AutoHashMap(Coord, usize) = .init(allocator);
+    defer distances.deinit();
+
+    var queue: std.ArrayList(Coord) = .empty;
+    defer queue.deinit(allocator);
+
+    for (end_coords) |end| {
+        try distances.put(end, 0);
+        try queue.append(allocator, end);
+
+        while (queue.pop()) |curr| {
+            for ([4]Dir{ .up, .down, .left, .right }) |dir| {
+                const next = dir.move(curr);
+                if (isWalkable(self, next) and !distances.contains(next)) {
+                    try distances.put(next, distances.get(curr).? + 1);
+                    try queue.append(allocator, next);
+                }
+            }
+        }
+    }
+
+    var initial_max_dist: usize = 0;
+    for (start_coords[0..self.robots.len]) |coord| {
+        const dist = distances.get(coord).?;
+        if (dist > initial_max_dist) initial_max_dist = dist;
+    }
+
+    const initial_entry = PqBcEntry{
+        .coords = start_coords,
+        .g_score = 0,
+        .f_score = initial_max_dist,
+    };
+
+    var pq: PqBc = .initContext(.{ .robot_count = self.robots.len });
+    defer pq.deinit(allocator);
+    try pq.push(allocator, initial_entry);
+
+    var seen: BcSeen = .init(allocator);
+    defer seen.deinit();
+    try seen.put(start_coords, initial_entry);
+
+    var i: usize = 0;
+    var neighbor_coord_buf = empty_coord_list;
+    const neighbor_coords: []Coord = neighbor_coord_buf[0..self.robots.len];
+    while (pq.pop()) |current| {
+        i += 1;
+        if (i > 1_000_000) {
+            std.debug.panic("Exceeded iteration limit\n", .{});
+        }
+
+        const coords = current.coords[0..self.robots.len];
+
+        if (current.f_score == current.g_score) {
+            return current.g_score;
+        }
+
+        if (seen.get(current.coords)) |s| {
+            if (current.g_score > s.g_score) continue;
+        }
+
+        for ([4]Dir{ .up, .down, .left, .right }) |dir| {
+            for (coords, neighbor_coords) |coord, *neighbor_coord| {
+                const next_coord = dir.move(coord);
+                neighbor_coord.* = if (isWalkable(self, next_coord))
+                    next_coord
+                else
+                    coord;
+            }
+
+            const tentative_g_score = current.g_score + 1;
+            var max_dist: usize = 0;
+            for (neighbor_coords) |a| {
+                const dist = distances.get(a).?;
+                if (dist > max_dist) max_dist = dist;
+            }
+
+            const next_entry: PqBcEntry = .{
+                .coords = neighbor_coord_buf,
+                .g_score = tentative_g_score,
+                .f_score = tentative_g_score + max_dist,
+            };
+
+            if (seen.get(neighbor_coord_buf)) |entry| {
+                if (tentative_g_score < entry.g_score) {
+                    try pq.push(allocator, next_entry);
+                    seen.putAssumeCapacity(neighbor_coord_buf, next_entry);
+                }
+            } else {
+                try pq.push(allocator, next_entry);
+                try seen.putNoClobber(neighbor_coord_buf, next_entry);
+            }
+        }
+    } else std.debug.panic("Failed to find path to goal", .{});
+}
+
+fn compareBcCoords(ctx: PqBcContext, a: PqBcEntry, b: PqBcEntry) std.math.Order {
+    if (a.f_score < b.f_score) return .lt;
+    if (a.f_score > b.f_score) return .gt;
+    for (0..ctx.robot_count) |i| {
+        if (a.coords[i][0] < b.coords[i][0]) return .lt;
+        if (a.coords[i][0] > b.coords[i][0]) return .gt;
+        if (a.coords[i][1] < b.coords[i][1]) return .lt;
+        if (a.coords[i][1] > b.coords[i][1]) return .gt;
+    }
+    return .eq;
+}
+
+const empty_coord_list = [_]Coord{.{ 0, 0 }} ** MAX_ROBOTS;
+
+const CoordList = [MAX_ROBOTS]Coord;
+
+const PqBcContext = struct {
+    robot_count: usize,
+};
+
+const PqBcEntry = struct {
+    coords: CoordList,
+    g_score: usize,
+    f_score: usize,
+};
+
+const PqBc = std.PriorityQueue(PqBcEntry, PqBcContext, compareBcCoords);
+
+const BcSeen = std.AutoHashMap([MAX_ROBOTS]Coord, PqBcEntry);
+
 pub fn solveAll(maps: []const Self, allocator: std.mem.Allocator, io: std.Io) !usize {
     var total: usize = 1;
     var mutex: std.Io.Mutex = .init;
