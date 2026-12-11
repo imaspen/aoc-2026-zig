@@ -17,6 +17,98 @@ pub fn execute(self: Self, acc: i64) i64 {
     }
 }
 
+pub fn reverse(self: Self, ranges: *const Self.Ranges, new_ranges: *Self.Ranges) !void {
+    for (ranges.entries.items) |range| {
+        const a = self.op.reverse(range.min);
+        const b = self.op.reverse(range.max);
+
+        var min_reversed = @min(a, b);
+        var max_reversed = @max(a, b);
+
+        if (self.cond) |cond| {
+            var min_skip = range.min;
+            var max_skip = range.max;
+
+            switch (cond.cond) {
+                .lt => {
+                    min_skip = @max(min_skip, cond.val);
+                    max_reversed = @min(max_reversed, cond.val - 1);
+                },
+                .gt => {
+                    max_skip = @min(max_skip, cond.val);
+                    min_reversed = @max(min_reversed, cond.val + 1);
+                },
+            }
+
+            if (min_skip <= max_skip) {
+                try new_ranges.append(.{ .min = min_skip, .max = max_skip });
+            }
+        }
+
+        if (min_reversed <= max_reversed) {
+            try new_ranges.append(.{ .min = min_reversed, .max = max_reversed });
+        }
+    }
+}
+
+pub const Ranges = struct {
+    allocator: std.mem.Allocator,
+    entries: std.ArrayList(RangeEntry),
+
+    pub fn init(allocator: std.mem.Allocator) @This() {
+        return .{ .allocator = allocator, .entries = .empty };
+    }
+
+    pub fn deinit(self: *@This()) void {
+        self.entries.deinit(self.allocator);
+    }
+
+    pub fn append(self: *@This(), entry: RangeEntry) !void {
+        try self.entries.append(self.allocator, entry);
+    }
+
+    pub fn reduce(self: *@This()) void {
+        std.mem.sortUnstable(RangeEntry, self.entries.items, {}, RangeEntry.lessThan);
+        var i: usize = self.entries.items.len;
+        while (i > 1) {
+            i -= 1;
+            const current = self.entries.items[i];
+            const prev = &self.entries.items[i - 1];
+            if (current.min - 1 <= prev.max) {
+                prev.max = @max(prev.max, current.max);
+                const tail = self.entries.items[i + 1 ..];
+                if (tail.len > 0) {
+                    const replace = self.entries.items[i..];
+                    @memmove(replace[0..tail.len], tail);
+                }
+                self.entries.items[self.entries.items.len - 1] = undefined;
+                self.entries.items.len -= 1;
+            }
+        }
+    }
+
+    pub fn len(self: *@This()) i64 {
+        var total: i64 = 0;
+        for (self.entries.items) |entry| {
+            total += entry.len();
+        }
+        return total;
+    }
+};
+
+const RangeEntry = struct {
+    min: i64,
+    max: i64,
+
+    fn lessThan(_: void, a: @This(), b: @This()) bool {
+        return a.min < b.min;
+    }
+
+    fn len(self: @This()) i64 {
+        return 1 + self.max - self.min;
+    }
+};
+
 pub fn initAll(allocator: std.mem.Allocator, input: []const u8) ![]Self {
     const trimmed = std.mem.trim(u8, input, " \t\r\n");
     var lines_it = std.mem.splitScalar(u8, trimmed, '\n');
@@ -74,6 +166,13 @@ const Operator = enum {
 const Operation = struct {
     op: Operator,
     val: i64,
+
+    fn reverse(self: @This(), acc: i64) i64 {
+        return switch (self.op) {
+            .add => acc - self.val,
+            .sub => self.val - acc,
+        };
+    }
 
     fn parse(input: []const u8) !Operation {
         if (std.mem.startsWith(u8, input, "acc = acc + ")) {
